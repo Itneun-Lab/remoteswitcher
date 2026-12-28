@@ -1,0 +1,293 @@
+<UserControl x:Class="RemoteSwitcher.App.Controls.LiveSessionHost"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="#141416"
+             AllowDrop="True">
+    <UserControl.Resources>
+        <Style x:Key="ToolbarButton" TargetType="Button" BasedOn="{StaticResource DefaultButton}">
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="Padding" Value="10,0"/>
+            <Setter Property="Margin" Value="3,0"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Focusable" Value="False"/>
+        </Style>
+        <Style x:Key="ToolbarCombo" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="Margin" Value="3,0"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Focusable" Value="False"/>
+        </Style>
+        <Style x:Key="OverlayButton" TargetType="Button">
+            <Setter Property="Width" Value="110"/>
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="Margin" Value="5,0"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid x:Name="RootGrid" Background="#141416" PreviewMouseMove="RootGrid_PreviewMouseMove">
+        <!-- 1. Remote screen. Fit mode: scrollbars disabled so the image scales to the viewport; 1:1 mode: scrolls -->
+        <ScrollViewer x:Name="ScreenScroller"
+                      Focusable="True"
+                      FocusVisualStyle="{x:Null}"
+                      HorizontalScrollBarVisibility="Disabled"
+                      VerticalScrollBarVisibility="Disabled"
+                      Background="#141416"
+                      Visibility="Hidden">
+            <Image x:Name="ScreenImage"
+                   Stretch="Uniform"
+                   HorizontalAlignment="Center"
+                   VerticalAlignment="Center"
+                   RenderOptions.BitmapScalingMode="HighQuality"
+                   SnapsToDevicePixels="True"/>
+        </ScrollViewer>
+
+        <!-- 2. Top strip: the toolbar, then the read mode badge on the line under it. The toolbar is about as wide as the
+             default window, so the badge is stacked below it rather than sharing its row; it moves back up when the toolbar hides.
+             No background, so the empty part of the strip lets the mouse through to the remote screen -->
+        <StackPanel VerticalAlignment="Top">
+            <!-- 2a. Auto-hiding toolbar: shown when the mouse touches the top edge of the remote screen -->
+            <StackPanel x:Name="ToolbarPanel"
+                        HorizontalAlignment="Center"
+                        Visibility="Collapsed"
+                        MouseLeave="ToolbarPanel_MouseLeave">
+                <Border Background="#E6252526"
+                        BorderBrush="#3F3F46"
+                        BorderThickness="1,0,1,1"
+                        CornerRadius="0,0,8,8"
+                        Padding="8,6">
+                    <StackPanel Orientation="Horizontal">
+                        <ComboBox x:Name="CboMonitor" Width="150" Style="{StaticResource ToolbarCombo}"
+                                  ToolTip="원격 PC의 모니터 선택"
+                                  SelectionChanged="CboMonitor_SelectionChanged"/>
+                        <ComboBox x:Name="CboQuality" Width="110" Style="{StaticResource ToolbarCombo}"
+                                  ToolTip="화질 (회선이 느리면 '저속')"
+                                  SelectionChanged="CboQuality_SelectionChanged">
+                            <ComboBoxItem Content="화질: 고화질"/>
+                            <ComboBoxItem Content="화질: 보통"/>
+                            <ComboBoxItem Content="화질: 저속"/>
+                        </ComboBox>
+                        <ComboBox x:Name="CboCodec" Width="120" Style="{StaticResource ToolbarCombo}"
+                                  ToolTip="H.264: 움직임이 많은 화면도 적은 데이터로 부드럽게 (원격 PC가 지원하지 않으면 자동으로 JPEG)&#x0a;JPEG: 문서·설정 화면처럼 일부만 바뀌는 화면에 선명"
+                                  SelectionChanged="CboCodec_SelectionChanged">
+                            <ComboBoxItem Content="압축: H.264"/>
+                            <ComboBoxItem Content="압축: JPEG"/>
+                        </ComboBox>
+                        <Button x:Name="BtnScaleMode" Content="원본 크기" Style="{StaticResource ToolbarButton}"
+                                ToolTip="창에 맞춤 / 원본 크기(1:1) 전환"
+                                Click="BtnScaleMode_Click"/>
+                        <Button x:Name="BtnAudio" Content="🔊 소리" Style="{StaticResource ToolbarButton}"
+                                ToolTip="원격 PC의 소리 듣기 켜기/끄기 (보고 있는 탭만 재생)"
+                                Click="BtnAudio_Click"/>
+                        <Button x:Name="BtnViewOnly" Content="🖱 조작" Style="{StaticResource ToolbarButton}"
+                                ToolTip="읽기 모드 켜기/끄기&#x0a;켜면 화면만 보고, 마우스·키보드·클립보드·파일을 원격 PC로 보내지 않습니다"
+                                Click="BtnViewOnly_Click"/>
+                        <Button x:Name="BtnSendSas" Content="Ctrl+Alt+Del" Style="{StaticResource ToolbarButton}"
+                                ToolTip="원격 PC에 Ctrl+Alt+Del 보내기 (잠금 해제·로그인 화면)"
+                                Click="BtnSendSas_Click"/>
+                        <TextBlock x:Name="TxtStats"
+                                   Foreground="#858585"
+                                   FontSize="11"
+                                   VerticalAlignment="Center"
+                                   Margin="8,0,4,0"
+                                   MinWidth="90"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <!-- 2b. Read mode badge: shown whenever read mode is on and connected, toolbar or not -->
+            <Border x:Name="ViewOnlyBadge"
+                    HorizontalAlignment="Left"
+                    Margin="8,8,0,0"
+                    Background="#CC252526"
+                    BorderBrush="#FF9800"
+                    BorderThickness="1"
+                    CornerRadius="4"
+                    Padding="8,3"
+                    Visibility="Collapsed"
+                    IsHitTestVisible="False">
+                <TextBlock Text="👁 읽기 모드" Foreground="#FFB74D" FontSize="11" FontWeight="SemiBold"/>
+            </Border>
+        </StackPanel>
+
+        <!-- 2c. Handle that stays at the top center while the toolbar is hidden: hover it to bring the toolbar back -->
+        <Border x:Name="ToolbarHandle"
+                VerticalAlignment="Top"
+                HorizontalAlignment="Center"
+                Width="64"
+                Height="14"
+                Background="Transparent"
+                Cursor="Hand"
+                ToolTip="도구 모음 (모니터·화질·압축·소리·읽기 모드) 보기"
+                Visibility="Collapsed"
+                MouseEnter="ToolbarHandle_MouseEnter">
+            <Border Width="48" Height="6" VerticalAlignment="Top" CornerRadius="0,0,4,4"
+                    Background="#B3252526" BorderBrush="#99007ACC" BorderThickness="1,0,1,1"/>
+        </Border>
+
+        <!-- 3. Notices (secure desktop, console locked, one-off messages) -->
+        <Border x:Name="NoticePanel"
+                VerticalAlignment="Bottom"
+                HorizontalAlignment="Center"
+                Margin="0,0,0,24"
+                Background="#E6252526"
+                BorderBrush="#FF9800"
+                BorderThickness="1"
+                CornerRadius="6"
+                Padding="14,8"
+                Visibility="Collapsed"
+                IsHitTestVisible="False">
+            <TextBlock x:Name="TxtNotice" Foreground="#FFFFFF" FontSize="12" TextWrapping="Wrap" MaxWidth="520"/>
+        </Border>
+
+        <!-- 4. File transfer progress -->
+        <Border x:Name="TransferPanel"
+                VerticalAlignment="Bottom"
+                HorizontalAlignment="Right"
+                Margin="0,0,16,16"
+                Background="#F0252526"
+                BorderBrush="#3F3F46"
+                BorderThickness="1"
+                CornerRadius="6"
+                Padding="14,12"
+                Width="360"
+                Visibility="Collapsed">
+            <StackPanel>
+                <!-- Title + file count -->
+                <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="TxtTransferTitle" Foreground="#FFFFFF" FontSize="12" FontWeight="SemiBold"
+                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="TxtTransferCount" Grid.Column="1" Foreground="#9CDCFE" FontSize="12"
+                               Margin="12,0,0,0" VerticalAlignment="Center"/>
+                </Grid>
+
+                <!-- Whole copy (hidden for a single file) -->
+                <StackPanel x:Name="TransferOverall" Margin="0,0,0,10">
+                    <ProgressBar x:Name="ProgressTransfer" Height="6" Minimum="0" Maximum="1"
+                                 Foreground="#007ACC" Background="#2D2D30" BorderThickness="0"/>
+                    <TextBlock x:Name="TxtTransferOverall" Foreground="#9D9D9D" FontSize="11" Margin="0,4,0,0"/>
+                </StackPanel>
+
+                <!-- Current file -->
+                <Grid Margin="0,0,0,4">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="TxtTransferFile" Foreground="#CCCCCC" FontSize="11"
+                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="TxtTransferFileBytes" Grid.Column="1" Foreground="#9D9D9D" FontSize="11"
+                               Margin="12,0,0,0" VerticalAlignment="Center"/>
+                </Grid>
+                <ProgressBar x:Name="ProgressTransferFile" Height="3" Minimum="0" Maximum="1"
+                             Foreground="#4EC9B0" Background="#2D2D30" BorderThickness="0"/>
+
+                <Button Content="취소" Style="{StaticResource ToolbarButton}" Height="24" Margin="0,10,0,0"
+                        HorizontalAlignment="Right" Click="BtnCancelTransfer_Click"/>
+            </StackPanel>
+        </Border>
+
+        <!-- 5. Connection status overlay (same look as the RDP tab) -->
+        <Border x:Name="StatusOverlay"
+                Background="#141416"
+                Visibility="Visible">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="460">
+                <Border Width="64" Height="64"
+                        CornerRadius="16"
+                        Background="#252526"
+                        BorderBrush="#3F3F46"
+                        BorderThickness="1"
+                        HorizontalAlignment="Center"
+                        Margin="0,0,0,16">
+                    <TextBlock Text="📡" FontSize="28" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+
+                <TextBlock x:Name="TxtHostName"
+                           FontSize="18"
+                           FontWeight="Bold"
+                           Foreground="#FFFFFF"
+                           HorizontalAlignment="Center"
+                           Margin="0,0,0,4"/>
+
+                <TextBlock x:Name="TxtHostAddress"
+                           FontSize="12"
+                           Foreground="#858585"
+                           HorizontalAlignment="Center"
+                           Margin="0,0,0,20"/>
+
+                <ProgressBar x:Name="StatusProgress"
+                             IsIndeterminate="True"
+                             Width="240"
+                             Height="4"
+                             BorderThickness="0"
+                             Foreground="#007ACC"
+                             Background="#2D2D30"
+                             Margin="0,0,0,14"/>
+
+                <TextBlock x:Name="StatusText"
+                           Text="원격 도구에 연결하는 중..."
+                           Foreground="#CCCCCC"
+                           FontSize="13"
+                           TextWrapping="Wrap"
+                           TextAlignment="Center"
+                           HorizontalAlignment="Center"/>
+
+                <StackPanel x:Name="PnlReconnectButtons"
+                            Orientation="Horizontal"
+                            HorizontalAlignment="Center"
+                            Margin="0,20,0,0"
+                            Visibility="Collapsed">
+                    <Button x:Name="BtnReconnect" Content="다시 연결" Background="#007ACC"
+                            Style="{StaticResource OverlayButton}" Click="BtnReconnect_Click">
+                        <Button.Resources>
+                            <Style TargetType="Border"><Setter Property="CornerRadius" Value="4"/></Style>
+                        </Button.Resources>
+                    </Button>
+                    <Button x:Name="BtnAutoReconnect" Content="자동 재연결" Background="#2E7D32"
+                            Style="{StaticResource OverlayButton}"
+                            ToolTip="원격 PC가 다시 켜지고 원격 도구가 시작되면 자동으로 연결합니다"
+                            Click="BtnAutoReconnect_Click">
+                        <Button.Resources>
+                            <Style TargetType="Border"><Setter Property="CornerRadius" Value="4"/></Style>
+                        </Button.Resources>
+                    </Button>
+                    <Button x:Name="BtnCancelAutoReconnect" Content="취소" Background="#3F3F46"
+                            Style="{StaticResource OverlayButton}" Visibility="Collapsed"
+                            Click="BtnCancelAutoReconnect_Click">
+                        <Button.Resources>
+                            <Style TargetType="Border"><Setter Property="CornerRadius" Value="4"/></Style>
+                        </Button.Resources>
+                    </Button>
+                </StackPanel>
+
+                <StackPanel x:Name="PnlAgentHelpButtons"
+                            Orientation="Horizontal"
+                            HorizontalAlignment="Center"
+                            Margin="0,10,0,0"
+                            Visibility="Collapsed">
+                    <Button Content="RDP로 열기" Background="#3F3F46" Style="{StaticResource OverlayButton}"
+                            ToolTip="이 호스트를 원격 데스크톱(RDP)으로 엽니다"
+                            Click="BtnOpenRdp_Click">
+                        <Button.Resources>
+                            <Style TargetType="Border"><Setter Property="CornerRadius" Value="4"/></Style>
+                        </Button.Resources>
+                    </Button>
+                    <Button Content="설치 폴더 열기" Background="#3F3F46" Style="{StaticResource OverlayButton}"
+                            ToolTip="원격 도구 설치 파일이 있는 폴더를 엽니다"
+                            Click="BtnOpenInstallFolder_Click">
+                        <Button.Resources>
+                            <Style TargetType="Border"><Setter Property="CornerRadius" Value="4"/></Style>
+                        </Button.Resources>
+                    </Button>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

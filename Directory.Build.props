@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <!-- The one version source of the app and the agent. -p:Version=x.y.z on the command line still wins. -->
+    <Version>1.4.0</Version>
+  </PropertyGroup>
+</Project>

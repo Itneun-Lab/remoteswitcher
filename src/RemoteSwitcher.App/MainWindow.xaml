@@ -1,0 +1,261 @@
+<Window x:Class="RemoteSwitcher.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:local="clr-namespace:RemoteSwitcher.App"
+        xmlns:views="clr-namespace:RemoteSwitcher.App.Views"
+        mc:Ignorable="d"
+        Title="RemoteSwitcher"
+        Height="768" Width="1024"
+        MinHeight="500" MinWidth="700"
+        WindowState="Maximized"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource BgPrimaryBrush}"
+        Icon="pack://application:,,,/Resources/app.ico">
+
+    <WindowChrome.WindowChrome>
+        <WindowChrome x:Name="MainWindowChrome"
+                      CaptionHeight="32"
+                      ResizeBorderThickness="6"
+                      GlassFrameThickness="0"
+                      CornerRadius="0"/>
+    </WindowChrome.WindowChrome>
+
+    <Grid x:Name="RootGrid">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/> <!-- Row 0: Standard Title Bar -->
+            <RowDefinition Height="*"/>    <!-- Row 1: Main Content Area -->
+        </Grid.RowDefinitions>
+
+        <!-- 1. Clean Standard Title Bar (Window Drag & Basic Window Controls Only) -->
+        <Border x:Name="CustomTitleBar"
+                Grid.Row="0"
+                Height="32"
+                Background="{StaticResource BgSecondaryBrush}"
+                BorderBrush="{StaticResource BorderDarkBrush}"
+                BorderThickness="0,0,0,1">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/> <!-- App Brand -->
+                    <ColumnDefinition Width="*"/>    <!-- Window Drag Area -->
+                    <ColumnDefinition Width="Auto"/> <!-- Standard Window Controls -->
+                </Grid.ColumnDefinitions>
+
+                <!-- Brand / Icon -->
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,0">
+                    <!-- Sidebar (Host List) Toggle -->
+                    <Button x:Name="BtnTitlebarToggleSidebar"
+                            WindowChrome.IsHitTestVisibleInChrome="True"
+                            Width="38" Height="32"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Foreground="{StaticResource FgSecondaryBrush}"
+                            ToolTip="호스트 목록 접기/펼치기"
+                            Click="BtnTitlebarToggleSidebar_Click">
+                        <TextBlock Text="☰" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Button>
+                    <Image Source="pack://application:,,,/Resources/app.png" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <TextBlock x:Name="TxtAppTitle"
+                               Text="RemoteSwitcher"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               Foreground="{StaticResource FgPrimaryBrush}"
+                               VerticalAlignment="Center"/>
+                </StackPanel>
+
+                <!-- Center Window Drag Area -->
+                <Grid Grid.Column="1" Background="Transparent"/>
+
+                <!-- Standard Window Controls: Help, Minimize, Maximize/Restore, Close -->
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Stretch">
+                    <!-- Update: shown when a new version is ready, or an installation failed or has just succeeded -->
+                    <Button x:Name="BtnTitlebarUpdate"
+                            WindowChrome.IsHitTestVisibleInChrome="True"
+                            Height="32"
+                            Padding="10,0"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Visibility="Collapsed"
+                            Click="BtnTitlebarUpdate_Click">
+                        <TextBlock x:Name="TxtTitlebarUpdate" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    </Button>
+
+                    <!-- A window of its own, so it stays above the RDP control -->
+                    <Popup x:Name="UpdatePopup"
+                           PlacementTarget="{Binding ElementName=BtnTitlebarUpdate}"
+                           Placement="Bottom"
+                           StaysOpen="False">
+                        <Border Width="360"
+                                Background="{StaticResource BgSecondaryBrush}"
+                                BorderBrush="{StaticResource BorderLightBrush}"
+                                BorderThickness="1"
+                                Padding="14">
+                            <StackPanel>
+                                <TextBlock x:Name="TxtUpdateMessage"
+                                           FontSize="12"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource FgPrimaryBrush}"
+                                           TextWrapping="Wrap"/>
+                                <TextBlock x:Name="TxtUpdateDetail"
+                                           FontSize="12"
+                                           Foreground="{StaticResource FgSecondaryBrush}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,8,0,0"/>
+                                <TextBlock x:Name="TxtUpdateWarning"
+                                           FontSize="12"
+                                           Foreground="{StaticResource StatusWarningBrush}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,8,0,0"/>
+                                <WrapPanel x:Name="PanelUpdateReady" HorizontalAlignment="Right" Margin="0,12,0,0">
+                                    <Button Style="{StaticResource PrimaryButton}" Content="지금 업데이트" Height="28" Padding="10,0" Click="BtnUpdateNow_Click"/>
+                                    <Button x:Name="BtnUpdateOnExit" Style="{StaticResource DefaultButton}" Height="28" Padding="10,0" Margin="6,0,0,0" Click="BtnUpdateOnExit_Click"/>
+                                    <Button Style="{StaticResource DefaultButton}" Content="나중에" Height="28" Padding="10,0" Margin="6,0,0,0" Click="BtnUpdateLater_Click"/>
+                                </WrapPanel>
+                                <WrapPanel x:Name="PanelUpdateFailed" HorizontalAlignment="Right" Margin="0,12,0,0">
+                                    <Button Style="{StaticResource PrimaryButton}" Content="다시 시도" Height="28" Padding="10,0" Click="BtnUpdateRetry_Click"/>
+                                    <Button Style="{StaticResource DefaultButton}" Content="기록 열기" Height="28" Padding="10,0" Margin="6,0,0,0" Click="BtnUpdateLog_Click"/>
+                                    <Button Style="{StaticResource DefaultButton}" Content="닫기" Height="28" Padding="10,0" Margin="6,0,0,0" Click="BtnUpdateDismiss_Click"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                    </Popup>
+
+                    <!-- Help Button -->
+                    <Button x:Name="BtnTitlebarHelp"
+                            WindowChrome.IsHitTestVisibleInChrome="True"
+                            Width="38" Height="32"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Foreground="{StaticResource FgSecondaryBrush}"
+                            ToolTip="도움말 및 사용 안내"
+                            Click="BtnTitlebarHelp_Click">
+                        <TextBlock Text="❓" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Button>
+
+                    <!-- Minimize Button -->
+                    <Button x:Name="BtnTitlebarMinimize"
+                            WindowChrome.IsHitTestVisibleInChrome="True"
+                            Width="44" Height="32"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Foreground="{StaticResource FgSecondaryBrush}"
+                            Click="BtnTitlebarMinimize_Click">
+                        <TextBlock Text="─" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Button>
+
+                    <!-- Maximize / Restore Button -->
+                    <Button x:Name="BtnTitlebarMaximize"
+                            WindowChrome.IsHitTestVisibleInChrome="True"
+                            Width="44" Height="32"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Foreground="{StaticResource FgSecondaryBrush}"
+                            Click="BtnTitlebarMaximize_Click">
+                        <TextBlock x:Name="TxtTitlebarMaximizeIcon" Text="❐" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Button>
+
+                    <!-- Close Button -->
+                    <Button x:Name="BtnTitlebarClose"
+                            WindowChrome.IsHitTestVisibleInChrome="True"
+                            Width="44" Height="32"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Foreground="{StaticResource FgSecondaryBrush}"
+                            Click="BtnTitlebarClose_Click">
+                        <Button.Style>
+                            <Style TargetType="Button">
+                                <Setter Property="Background" Value="Transparent"/>
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border x:Name="Bd" Background="{TemplateBinding Background}">
+                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Bd" Property="Background" Value="#E81123"/>
+                                                    <Setter Property="Foreground" Value="White"/>
+                                                </Trigger>
+                                                <Trigger Property="IsPressed" Value="True">
+                                                    <Setter TargetName="Bd" Property="Background" Value="#F1707A"/>
+                                                    <Setter Property="Foreground" Value="White"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </Button.Style>
+                        <TextBlock Text="✕" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- 2. Main Content Area -->
+        <Grid Grid.Row="1" x:Name="MainContentGrid" Background="{StaticResource BgInkBrush}" MouseLeftButtonDown="MainContentGrid_MouseLeftButtonDown">
+            <!-- 3.1 Viewport Container with 4-sided Margin (Guarantees visible ink black margins on Top, Bottom, Left, Right) -->
+            <Border x:Name="ViewportOuterBorder"
+                    Background="{StaticResource BgInkBrush}"
+                    BorderBrush="{StaticResource BorderDarkBrush}"
+                    BorderThickness="1"
+                    CornerRadius="4"
+                    HorizontalAlignment="Stretch"
+                    VerticalAlignment="Stretch">
+                <Grid x:Name="ViewportContainerGrid">
+                    <!-- Viewport for active RDP sessions -->
+                    <Grid x:Name="ViewportGrid" Background="{StaticResource BgInkBrush}"/>
+
+                    <!-- Welcome View shown when no active sessions -->
+                    <Grid x:Name="WelcomePanel" Background="{StaticResource BgPrimaryBrush}" Visibility="Visible">
+                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="520" Margin="20">
+                            <!-- App Icon -->
+                            <Border Width="72" Height="72" CornerRadius="18" Background="{StaticResource BgSecondaryBrush}" BorderBrush="{StaticResource BorderDarkBrush}" BorderThickness="1" HorizontalAlignment="Center" Margin="0,0,0,20">
+                                <Image Source="pack://application:,,,/Resources/app.png" Width="48" Height="48" HorizontalAlignment="Center" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
+                            </Border>
+
+                            <!-- Title & Subtitle -->
+                            <TextBlock Text="RemoteSwitcher" FontSize="22" FontWeight="Bold" Foreground="{StaticResource FgPrimaryBrush}" HorizontalAlignment="Center" Margin="0,0,0,8"/>
+                            <TextBlock Text="여러 원격 데스크톱 세션을 한 창에서 손쉽게 전환하세요." FontSize="14" Foreground="{StaticResource FgMutedBrush}" HorizontalAlignment="Center" TextAlignment="Center" Margin="0,0,0,24"/>
+
+                            <!-- Add Host Button -->
+                            <Button x:Name="BtnWelcomeAddHost"
+                                    Style="{StaticResource PrimaryButton}"
+                                    Height="40"
+                                    Padding="20,0"
+                                    HorizontalAlignment="Center"
+                                    Click="BtnWelcomeAddHost_Click">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="+" FontSize="18" FontWeight="Bold" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                    <TextBlock Text="새 원격 호스트 추가" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+
+                        </StackPanel>
+                    </Grid>
+                </Grid>
+            </Border>
+
+            <!-- 3.2 Docked Sidebar for Windowed Expanded Mode -->
+            <views:SidebarOverlay x:Name="Sidebar"
+                                  HorizontalAlignment="Left"
+                                  VerticalAlignment="Stretch"
+                                  Width="300"
+                                  Panel.ZIndex="50"/>
+
+            <!-- 3.3 HWND Popup for Floating Sidebar Overlay (Solves WinForms Airspace completely during Hover Peek & Fullscreen) -->
+            <Popup x:Name="FloatingSidebarPopup"
+                   AllowsTransparency="True"
+                   StaysOpen="True"
+                   Placement="Relative"
+                   PlacementTarget="{Binding ElementName=MainContentGrid}">
+                <views:SidebarOverlay x:Name="FloatingSidebar"
+                                      FocusOnHover="False"
+                                      Width="300"
+                                      Height="{Binding ElementName=MainContentGrid, Path=ActualHeight}"/>
+            </Popup>
+        </Grid>
+    </Grid>
+</Window>
+

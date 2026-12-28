@@ -1,0 +1,122 @@
+# Writes a WiX fragment that installs every file of a publish folder under INSTALLFOLDER.
+#
+#   harvest.ps1 -PublishDir publish\app -Output installer\obj\AppFiles.wxs
+#
+# Each folder (also one that only holds other folders) gets one component with an HKCU key path, and each
+# subfolder a RemoveFolder: a per-user package fails ICE38/ICE64 without them. IDs and component GUIDs come
+# from the relative paths, so the same input gives byte-identical output in Windows PowerShell 5.1 and in
+# PowerShell 7. Keep this file ASCII: 5.1 reads a script without a BOM in the ANSI code page.
+param(
+    [Parameter(Mandatory = $true)][string]$PublishDir,
+    [Parameter(Mandatory = $true)][string]$Output
+)
+
+$ErrorActionPreference = 'Stop'
+
+# .NET calls resolve relative paths against the process folder, not the PowerShell location
+$root = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($PublishDir).TrimEnd('\')
+$outputPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Output)
+if (-not [IO.Directory]::Exists($root)) { throw "Publish folder not found: $root" }
+
+$utf8 = New-Object Text.UTF8Encoding($false)
+
+function Get-HashBytes([Security.Cryptography.HashAlgorithm]$algorithm, [string]$text) {
+    try { return , $algorithm.ComputeHash($utf8.GetBytes($text)) }
+    finally { $algorithm.Dispose() }
+}
+
+function Get-ShortId([string]$relativePath) {
+    $bytes = Get-HashBytes ([Security.Cryptography.SHA1]::Create()) $relativePath
+    return [BitConverter]::ToString($bytes, 0, 8).Replace('-', '').ToLowerInvariant()
+}
+
+function Get-ComponentGuid([string]$relativeFolder) {
+    $bytes = Get-HashBytes ([Security.Cryptography.MD5]::Create()) "RemoteSwitcher|$relativeFolder"
+    return ([Guid]::new([byte[]]$bytes)).ToString('D').ToUpperInvariant()
+}
+
+function Protect-Xml([string]$text) { return [Security.SecurityElement]::Escape($text) }
+
+# Ordinal order: culture-sensitive sorting differs between PowerShell 5.1 and 7
+$files = [Collections.Generic.List[string]]::new()
+foreach ($path in [IO.Directory]::GetFiles($root, '*', [IO.SearchOption]::AllDirectories)) {
+    $files.Add($path.Substring($root.Length + 1))
+}
+if ($files.Count -eq 0) { throw "Publish folder is empty: $root" }
+$files.Sort([StringComparer]::Ordinal)
+
+# Folder ('' = INSTALLFOLDER) -> its files and its subfolders
+$filesIn = [Collections.Generic.Dictionary[string, Collections.Generic.List[string]]]::new([StringComparer]::Ordinal)
+$foldersIn = [Collections.Generic.Dictionary[string, Collections.Generic.List[string]]]::new([StringComparer]::Ordinal)
+$filesIn[''] = [Collections.Generic.List[string]]::new()
+$foldersIn[''] = [Collections.Generic.List[string]]::new()
+
+function Add-Folder([string]$folder) {
+    if ($filesIn.ContainsKey($folder)) { return }
+    $parent = [IO.Path]::GetDirectoryName($folder)
+    Add-Folder $parent
+    $filesIn[$folder] = [Collections.Generic.List[string]]::new()
+    $foldersIn[$folder] = [Collections.Generic.List[string]]::new()
+    $foldersIn[$parent].Add($folder)
+}
+
+foreach ($file in $files) {
+    $folder = [IO.Path]::GetDirectoryName($file)
+    Add-Folder $folder
+    $filesIn[$folder].Add($file)
+}
+
+$lines = [Collections.Generic.List[string]]::new()
+$componentIds = [Collections.Generic.List[string]]::new()
+
+function Add-FolderContent([string]$folder, [string]$indent) {
+    if ($folder -eq '') {
+        $folderId = 'INSTALLFOLDER'
+        $componentId = 'c_root'
+    }
+    else {
+        $folderId = 'd_' + (Get-ShortId $folder)
+        $componentId = 'c_' + (Get-ShortId $folder)
+    }
+    $componentIds.Add($componentId)
+
+    $lines.Add("$indent<Component Id=""$componentId"" Guid=""$(Get-ComponentGuid $folder)"">")
+    $lines.Add("$indent  <RegistryValue Root=""HKCU"" Key=""Software\Itneun Lab\RemoteSwitcher\Components"" Name=""$folderId"" Type=""integer"" Value=""1"" KeyPath=""yes"" />")
+    if ($folder -ne '') {
+        # INSTALLFOLDER itself is removed by the Main component of RemoteSwitcher.wxs
+        $lines.Add("$indent  <RemoveFolder Id=""r_$(Get-ShortId $folder)"" On=""uninstall"" />")
+    }
+    foreach ($file in $filesIn[$folder]) {
+        # The shortcuts point at the app executable, so it has a fixed ID
+        if ($file -eq 'RemoteSwitcher.App.exe') { $fileId = 'AppExe' } else { $fileId = 'f_' + (Get-ShortId $file) }
+        $lines.Add("$indent  <File Id=""$fileId"" Source=""`$(var.PublishDir)\$(Protect-Xml $file)"" />")
+    }
+    $lines.Add("$indent</Component>")
+
+    $subfolders = $foldersIn[$folder]
+    $subfolders.Sort([StringComparer]::Ordinal)
+    foreach ($subfolder in $subfolders) {
+        $name = Protect-Xml ([IO.Path]::GetFileName($subfolder))
+        $lines.Add("$indent<Directory Id=""d_$(Get-ShortId $subfolder)"" Name=""$name"">")
+        Add-FolderContent $subfolder "$indent  "
+        $lines.Add("$indent</Directory>")
+    }
+}
+
+$lines.Add('<?xml version="1.0" encoding="utf-8"?>')
+$lines.Add('<!-- Generated by installer/harvest.ps1. Do not edit. -->')
+$lines.Add('<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">')
+$lines.Add('  <Fragment>')
+$lines.Add('    <DirectoryRef Id="INSTALLFOLDER">')
+Add-FolderContent '' '      '
+$lines.Add('    </DirectoryRef>')
+$lines.Add('    <ComponentGroup Id="AppFiles">')
+foreach ($componentId in $componentIds) { $lines.Add("      <ComponentRef Id=""$componentId"" />") }
+$lines.Add('    </ComponentGroup>')
+$lines.Add('  </Fragment>')
+$lines.Add('</Wix>')
+
+[IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($outputPath)) | Out-Null
+[IO.File]::WriteAllText($outputPath, (($lines -join "`n") + "`n"), $utf8)
+
+Write-Host "    harvested $($files.Count) files in $($componentIds.Count) folders -> $outputPath"

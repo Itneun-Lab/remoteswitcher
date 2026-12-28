@@ -1,0 +1,6 @@
+<Project>
+  <!-- Test builds only (installer/build-msi.ps1 -UpdateTestFeed): the updater may be pointed at a local test feed. -->
+  <PropertyGroup Condition="'$(UpdateTestFeed)' == 'true'">
+    <DefineConstants>$(DefineConstants);UPDATE_TEST_FEED</DefineConstants>
+  </PropertyGroup>
+</Project>

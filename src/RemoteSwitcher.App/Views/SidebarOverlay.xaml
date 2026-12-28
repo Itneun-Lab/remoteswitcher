@@ -1,0 +1,563 @@
+<UserControl x:Class="RemoteSwitcher.App.Views.SidebarOverlay"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:views="clr-namespace:RemoteSwitcher.App.Views"
+             mc:Ignorable="d"
+             d:DesignHeight="700" d:DesignWidth="300"
+             Background="{StaticResource BgPrimaryBrush}">
+
+    <UserControl.Resources>
+        <ResourceDictionary>
+
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/RemoteSwitcher.App;component/Themes/DarkTheme.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+
+            <views:HideWhenCompactConverter x:Key="HideWhenCompact"/>
+
+            <!-- Hierarchical Template for Groups (Recursive) -->
+            <HierarchicalDataTemplate DataType="{x:Type views:HostGroupViewModel}"
+                                      ItemsSource="{Binding Children}">
+                <Border Height="26"
+                        Padding="4,0"
+                        CornerRadius="4"
+                        Background="Transparent"
+                        Cursor="Hand"
+                        Tag="{Binding}">
+                    <Border.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="➕ 이 그룹에 새 호스트 추가..." Click="MenuGroupAddHost_Click" Tag="{Binding}"/>
+                            <MenuItem Header="📁 하위 그룹 추가..." Click="MenuGroupAddSubGroup_Click" Tag="{Binding}"/>
+                            <Separator/>
+                            <MenuItem Header="✎ 그룹 이름 변경..." Click="MenuGroupEdit_Click" Tag="{Binding}"/>
+                            <MenuItem Header="🗑 그룹 삭제..." Click="MenuGroupDelete_Click" Tag="{Binding}"/>
+                        </ContextMenu>
+                    </Border.ContextMenu>
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Style.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter Property="Background" Value="{StaticResource BgTertiaryBrush}"/>
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/> <!-- Arrow -->
+                            <ColumnDefinition Width="Auto"/> <!-- Folder Icon -->
+                            <ColumnDefinition Width="*"/>    <!-- Group Name -->
+                            <ColumnDefinition Width="Auto"/> <!-- Actions -->
+                            <ColumnDefinition Width="Auto"/> <!-- Count Badge -->
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Expand / Collapse Arrow -->
+                        <TextBlock Grid.Column="0"
+                                   Text="{Binding ArrowIcon}"
+                                   FontSize="9"
+                                   Foreground="{StaticResource FgMutedBrush}"
+                                   VerticalAlignment="Center"
+                                   Width="14"
+                                   Margin="0,0,2,0"
+                                   MouseLeftButtonUp="GroupHeader_Toggle_Click"/>
+
+                        <!-- Folder Icon -->
+                        <TextBlock Grid.Column="1"
+                                   Text="📁"
+                                   FontSize="11"
+                                   Margin="0,0,5,0"
+                                   VerticalAlignment="Center"
+                                   MouseLeftButtonUp="GroupHeader_Toggle_Click"/>
+
+                        <!-- Group Name -->
+                        <TextBlock Grid.Column="2"
+                                   Text="{Binding GroupName}"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"
+                                   Foreground="{StaticResource FgPrimaryBrush}"
+                                   VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"
+                                   MouseLeftButtonUp="GroupHeader_Toggle_Click"/>
+
+                        <!-- Quick Add Host in Group Button (Show on hover or always subtle) -->
+                        <Button Grid.Column="3"
+                                Style="{StaticResource IconButton}"
+                                Width="20" Height="20"
+                                Margin="0,0,2,0"
+                                ToolTip="이 그룹에 호스트 추가" Visibility="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=views:SidebarOverlay}, Converter={StaticResource HideWhenCompact}}"
+                                Click="BtnGroupAddHost_Click"
+                                Tag="{Binding}">
+                            <TextBlock Text="+" FontSize="11" FontWeight="Bold" Foreground="{StaticResource FgSecondaryBrush}"/>
+                        </Button>
+
+                        <!-- Host Count Badge -->
+                        <TextBlock Grid.Column="4"
+                                   Text="{Binding HostCountText}"
+                                   FontSize="10"
+                                   Foreground="{StaticResource FgMutedBrush}"
+                                   VerticalAlignment="Center"
+                                   Margin="2,0,2,0"/>
+                    </Grid>
+                </Border>
+            </HierarchicalDataTemplate>
+
+            <!-- DataTemplate for Host Items -->
+            <DataTemplate DataType="{x:Type views:HostItemViewModel}">
+                <Border Height="30"
+                        Margin="0,1"
+                        Padding="6,0"
+                        CornerRadius="4"
+                        Background="{Binding ItemBackground}"
+                        BorderBrush="{Binding ItemBorderBrush}"
+                        BorderThickness="1"
+                        Cursor="Hand"
+                        MouseLeftButtonUp="HostItem_MouseLeftButtonUp"
+                        ToolTipService.IsEnabled="{Binding HasNotes}"
+                        Tag="{Binding}">
+                    <!-- Only for hosts with a memo, over the parts of the row that have no tooltip of their own.
+                         Foreground: the app's implicit TextBlock style would paint light grey on the light tooltip. -->
+                    <Border.ToolTip>
+                        <TextBlock Text="{Binding NameToolTip}" MaxWidth="320" MaxHeight="240"
+                                   TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToolTip}}"/>
+                    </Border.ToolTip>
+                    <Border.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="▶ 세션 연결"
+                                      Visibility="{Binding CanConnect}"
+                                      Click="MenuConnect_Click"
+                                      Tag="{Binding}"/>
+                            <MenuItem Header="⏹ 세션 연결 해제"
+                                      Visibility="{Binding CanDisconnect}"
+                                      Click="MenuDisconnect_Click"
+                                      Tag="{Binding}"/>
+                            <MenuItem Header="{Binding OtherModeMenuText}"
+                                      Click="MenuOpenOtherMode_Click"
+                                      Tag="{Binding}"/>
+                            <MenuItem Header="📦 원격 도구 설치 폴더 열기..."
+                                      Click="MenuAgentInstallFolder_Click"/>
+                            <Separator/>
+                            <MenuItem Header="✎ 호스트 프로필 수정..."
+                                      Click="MenuEdit_Click"
+                                      Tag="{Binding}"/>
+                            <MenuItem Header="⧉ 호스트 복제..."
+                                      Click="MenuDuplicate_Click"
+                                      Tag="{Binding}"/>
+                            <Separator/>
+                            <MenuItem Header="🗑 호스트 삭제..."
+                                      Click="MenuDelete_Click"
+                                      Tag="{Binding}"/>
+                        </ContextMenu>
+                    </Border.ContextMenu>
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsActive}" Value="False">
+                                    <Setter Property="Background" Value="Transparent"/>
+                                    <Setter Property="BorderBrush" Value="Transparent"/>
+                                </DataTrigger>
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding IsActive}" Value="False"/>
+                                        <Condition Binding="{Binding RelativeSource={RelativeSource Self}, Path=IsMouseOver}" Value="True"/>
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter Property="Background" Value="{StaticResource BgTertiaryBrush}"/>
+                                    <Setter Property="BorderBrush" Value="{StaticResource BorderLightBrush}"/>
+                                </MultiDataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/> <!-- Color / Status Dot -->
+                            <ColumnDefinition Width="*"/>    <!-- Name & Host -->
+                            <ColumnDefinition Width="Auto"/> <!-- Actions -->
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Color / Status Dot -->
+                        <Border Grid.Column="0"
+                                Width="8" Height="8"
+                                CornerRadius="4"
+                                Background="{Binding StatusBrush}"
+                                ToolTip="{Binding StatusTooltip}"
+                                VerticalAlignment="Center"
+                                Margin="0,0,7,0">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsStatusBlinking}" Value="True">
+                                            <DataTrigger.EnterActions>
+                                                <BeginStoryboard x:Name="BlinkStoryboard">
+                                                    <Storyboard RepeatBehavior="Forever" AutoReverse="True">
+                                                        <DoubleAnimation Storyboard.TargetProperty="Opacity"
+                                                                         From="1.0" To="0.15" Duration="0:0:0.4"/>
+                                                    </Storyboard>
+                                                </BeginStoryboard>
+                                            </DataTrigger.EnterActions>
+                                            <DataTrigger.ExitActions>
+                                                <StopStoryboard BeginStoryboardName="BlinkStoryboard"/>
+                                            </DataTrigger.ExitActions>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                        </Border>
+
+                        <!-- Host Name (address shown in tooltip only) + LIVE tag for agent hosts -->
+                        <DockPanel Grid.Column="1" LastChildFill="True" Margin="0,0,4,0">
+                            <Border DockPanel.Dock="Right"
+                                    Visibility="{Binding LiveTagVisibility}"
+                                    Background="#1A3A5C"
+                                    BorderBrush="#2F6FAF"
+                                    BorderThickness="1"
+                                    CornerRadius="3"
+                                    Padding="3,0"
+                                    Margin="4,0,0,0"
+                                    VerticalAlignment="Center"
+                                    ToolTip="라이브: 원격 도구로 원격 PC의 실제 화면에 접속">
+                                <TextBlock Text="LIVE" FontSize="8" FontWeight="Bold" Foreground="#8CC8FF"/>
+                            </Border>
+                            <!-- Remote agent update in progress: selecting the host shows its tab instead of asking to connect -->
+                            <TextBlock DockPanel.Dock="Right"
+                                       Text="업데이트 중..."
+                                       Visibility="{Binding UpdatingBadgeVisibility}"
+                                       ToolTip="{Binding StatusTooltip}"
+                                       FontSize="10"
+                                       Foreground="#FF9800"
+                                       Margin="4,0,0,0"
+                                       VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding Name}"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Foreground="{StaticResource FgPrimaryBrush}"
+                                       TextTrimming="CharacterEllipsis"
+                                       VerticalAlignment="Center">
+                                <TextBlock.ToolTip>
+                                    <TextBlock Text="{Binding NameToolTip}" MaxWidth="320" MaxHeight="240"
+                                               TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                                               Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToolTip}}"/>
+                                </TextBlock.ToolTip>
+                            </TextBlock>
+                        </DockPanel>
+
+                        <!-- Action Buttons (Compact Icons) -->
+                        <StackPanel Grid.Column="2"
+                                    Orientation="Horizontal"
+                                    VerticalAlignment="Center">
+                            <!-- Connect Button -->
+                            <Button Style="{StaticResource IconButton}"
+                                    Width="20" Height="20"
+                                    ToolTip="연결"
+                                    Visibility="{Binding CanConnect}"
+                                    Click="BtnConnect_Click"
+                                    Tag="{Binding}">
+                                <TextBlock Text="▶" FontSize="9" Foreground="{StaticResource StatusSuccessBrush}"/>
+                            </Button>
+
+                            <!-- Disconnect Button -->
+                            <Button Style="{StaticResource IconButton}"
+                                    Width="20" Height="20"
+                                    ToolTip="연결 해제"
+                                    Visibility="{Binding CanDisconnect}"
+                                    Click="BtnDisconnect_Click"
+                                    Tag="{Binding}">
+                                <TextBlock Text="⏹" FontSize="9" Foreground="{StaticResource StatusErrorBrush}"/>
+                            </Button>
+
+                            <!-- Edit Button -->
+                            <Button Style="{StaticResource IconButton}"
+                                    Width="20" Height="20"
+                                    ToolTip="수정" Visibility="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=views:SidebarOverlay}, Converter={StaticResource HideWhenCompact}}"
+                                    Click="BtnEdit_Click"
+                                    Tag="{Binding}">
+                                <TextBlock Text="✎" FontSize="10" Foreground="{StaticResource FgSecondaryBrush}"/>
+                            </Button>
+
+                            <!-- Delete Button -->
+                            <Button Style="{StaticResource IconButton}"
+                                    Width="20" Height="20"
+                                    ToolTip="삭제" Visibility="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=views:SidebarOverlay}, Converter={StaticResource HideWhenCompact}}"
+                                    Click="BtnDelete_Click"
+                                    Tag="{Binding}">
+                                <TextBlock Text="🗑" FontSize="10" Foreground="{StaticResource FgMutedBrush}"/>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </DataTemplate>
+
+            <!-- Custom TreeView Item Style for Dark Theme -->
+            <Style x:Key="DarkTreeViewItemStyle" TargetType="{x:Type TreeViewItem}">
+                <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="Padding" Value="0,1"/>
+                <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="{x:Type TreeViewItem}">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+
+                                <ContentPresenter Grid.Row="0"
+                                                  ContentSource="Header"
+                                                  HorizontalAlignment="Stretch"/>
+
+                                <ItemsPresenter Grid.Row="1"
+                                                x:Name="ItemsHost"
+                                                Margin="14,0,0,0"
+                                                Visibility="Collapsed"/>
+                            </Grid>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsExpanded" Value="True">
+                                    <Setter TargetName="ItemsHost" Property="Visibility" Value="Visible"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <Border BorderBrush="{StaticResource BorderDarkBrush}"
+            BorderThickness="0,0,1,0"
+            Background="{StaticResource BgPrimaryBrush}"
+            SnapsToDevicePixels="True">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/> <!-- Header -->
+                <RowDefinition Height="Auto"/> <!-- Search & Action Toolbar -->
+                <RowDefinition Height="*"/>    <!-- Tree View -->
+                <RowDefinition Height="Auto"/> <!-- Bottom Toolbar / Server Status Check -->
+            </Grid.RowDefinitions>
+
+            <!-- 1. Header with Window Controls & Collapse -->
+            <Border Grid.Row="0"
+                    WindowChrome.IsHitTestVisibleInChrome="True"
+                    Background="{StaticResource BgSecondaryBrush}"
+                    BorderBrush="{StaticResource BorderDarkBrush}"
+                    BorderThickness="0,0,0,1"
+                    Padding="10,6,8,6">
+                <Grid WindowChrome.IsHitTestVisibleInChrome="True">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True">
+                        <Image Source="pack://application:,,,/Resources/app.png" Width="16" Height="16" Margin="0,0,6,0" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
+                        <TextBlock Text="호스트 목록" Visibility="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=views:SidebarOverlay}, Converter={StaticResource HideWhenCompact}}"
+                                   FontSize="13"
+                                   FontWeight="Bold"
+                                   Foreground="{StaticResource FgPrimaryBrush}"
+                                   VerticalAlignment="Center"/>
+                    </StackPanel>
+
+                    <!-- Window Control & Action Buttons inside Sidebar -->
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True">
+                        <!-- FullScreen / Window Restore Toggle Button (Fullscreen-specific icon) -->
+                        <Button x:Name="BtnToggleFullScreen"
+                                WindowChrome.IsHitTestVisibleInChrome="True"
+                                Style="{StaticResource IconButton}"
+                                Width="26" Height="26"
+                                Margin="0,0,2,0"
+                                ToolTip="전체화면 모드로 전환"
+                                Click="BtnToggleFullScreen_Click">
+                            <TextBlock x:Name="TxtFullScreenIcon" Text="⛶" FontSize="13"/>
+                        </Button>
+
+                        <!-- Settings Button -->
+                        <Button x:Name="BtnSettings"
+                                WindowChrome.IsHitTestVisibleInChrome="True"
+                                Style="{StaticResource IconButton}"
+                                Width="26" Height="26"
+                                Margin="0,0,2,0"
+                                ToolTip="환경 설정"
+                                Click="BtnSettings_Click">
+                            <TextBlock Text="⚙" FontSize="11"/>
+                        </Button>
+
+                        <!-- Collapse / Pin Expand Sidebar Button -->
+                        <Button x:Name="BtnCollapse"
+                                WindowChrome.IsHitTestVisibleInChrome="True"
+                                Style="{StaticResource IconButton}"
+                                Width="26" Height="26"
+                                ToolTip="사이드바 접기"
+                                Click="BtnCollapse_Click">
+                            <TextBlock x:Name="TxtCollapseIcon" Text="◀" FontSize="11"/>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- 2. Search & Toolbar -->
+            <Border Grid.Row="1" Padding="10,8,10,6" Background="{StaticResource BgPrimaryBrush}">
+                <StackPanel>
+                    <!-- Search Input Box -->
+                    <Grid Margin="0,0,0,6">
+                        <TextBox x:Name="TxtSearch"
+                                 Height="28"
+                                 Padding="24,3,20,3"
+                                 FontSize="12"
+                                 TextChanged="TxtSearch_TextChanged"
+                                 ToolTip="호스트 이름, IP, 그룹명 또는 메모로 검색"/>
+                        <TextBlock Text="🔍" FontSize="10" Foreground="{StaticResource FgMutedBrush}"
+                                   VerticalAlignment="Center" HorizontalAlignment="Left" Margin="7,0,0,0" IsHitTestVisible="False"/>
+                        <Button x:Name="BtnClearSearch"
+                                Style="{StaticResource IconButton}"
+                                Width="18" Height="18"
+                                HorizontalAlignment="Right"
+                                Margin="0,0,4,0"
+                                Visibility="Collapsed"
+                                Click="BtnClearSearch_Click">
+                            <TextBlock Text="✕" FontSize="9" Foreground="{StaticResource FgMutedBrush}"/>
+                        </Button>
+                    </Grid>
+
+                    <!-- Add Host & Add Group Buttons -->
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="6"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <Button Grid.Column="0"
+                                x:Name="BtnAddHost"
+                                Style="{StaticResource PrimaryButton}"
+                                Height="28"
+                                Padding="0"
+                                Click="BtnAddHost_Click"
+                                ToolTip="새 원격 호스트 등록">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                <TextBlock Text="➕" FontSize="11" VerticalAlignment="Center"/>
+                                <TextBlock Text="새 호스트" FontSize="12" Margin="4,0,0,0" VerticalAlignment="Center" Visibility="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=views:SidebarOverlay}, Converter={StaticResource HideWhenCompact}}"/>
+                            </StackPanel>
+                        </Button>
+
+                        <Button Grid.Column="2"
+                                x:Name="BtnAddGroup"
+                                Style="{StaticResource DefaultButton}"
+                                Height="28"
+                                Padding="0"
+                                Click="BtnAddGroup_Click"
+                                ToolTip="새 그룹(폴더) 추가">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                <TextBlock Text="📁" FontSize="11" VerticalAlignment="Center"/>
+                                <TextBlock Text="새 그룹" FontSize="12" Margin="4,0,0,0" VerticalAlignment="Center" Visibility="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=views:SidebarOverlay}, Converter={StaticResource HideWhenCompact}}"/>
+                            </StackPanel>
+                        </Button>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- 3. Hierarchical Tree View Area -->
+            <Grid Grid.Row="2" Background="Transparent">
+                <Grid.ContextMenu>
+                    <ContextMenu>
+                        <MenuItem Header="➕ 새 원격 호스트 추가..." Click="MenuAddHost_Click"/>
+                        <MenuItem Header="📁 새 그룹(폴더) 추가..." Click="MenuAddGroup_Click"/>
+                    </ContextMenu>
+                </Grid.ContextMenu>
+
+                <!-- Empty State -->
+                <StackPanel x:Name="EmptyStatePanel"
+                            VerticalAlignment="Center"
+                            HorizontalAlignment="Center"
+                            Margin="20"
+                            Visibility="Collapsed">
+                    <TextBlock Text="🖥️" FontSize="28" HorizontalAlignment="Center" Margin="0,0,0,6" Opacity="0.6"/>
+                    <TextBlock x:Name="TxtEmptyState"
+                               Text="등록된 호스트가 없습니다"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               Foreground="{StaticResource FgPrimaryBrush}"
+                               HorizontalAlignment="Center"
+                               Margin="0,0,0,4"/>
+                    <TextBlock Text="새 호스트나 그룹을 추가해보세요."
+                               FontSize="11"
+                               Foreground="{StaticResource FgMutedBrush}"
+                               TextAlignment="Center"
+                               LineHeight="16"/>
+                </StackPanel>
+
+                <!-- Tree View (drag-and-drop to reorder / move between groups) -->
+                <ScrollViewer x:Name="TreeScrollViewer"
+                              VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="4,2"
+                              Background="Transparent"
+                              AllowDrop="True"
+                              DragOver="Tree_DragOver"
+                              DragLeave="Tree_DragLeave"
+                              Drop="Tree_Drop">
+                    <!-- TreeView has its own inner ScrollViewer; disable its horizontal scrolling so rows fit the sidebar width -->
+                    <TreeView x:Name="HostTreeView"
+                              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                              Background="Transparent"
+                              BorderThickness="0"
+                              PreviewMouseLeftButtonDown="Tree_PreviewMouseLeftButtonDown"
+                              PreviewMouseMove="Tree_PreviewMouseMove"
+                              ItemContainerStyle="{StaticResource DarkTreeViewItemStyle}"/>
+                </ScrollViewer>
+
+                <!-- Drop position indicator: a line (before/after) or a box (into a group) -->
+                <Canvas x:Name="DropIndicatorCanvas" IsHitTestVisible="False" ClipToBounds="True">
+                    <Border x:Name="DropIndicator"
+                            Visibility="Collapsed"
+                            CornerRadius="2"
+                            BorderBrush="{StaticResource AccentBrush}"/>
+                </Canvas>
+            </Grid>
+
+            <!-- 4. Bottom Toolbar: Server Status Check -->
+            <Border Grid.Row="3"
+                    Background="{StaticResource BgSecondaryBrush}"
+                    BorderBrush="{StaticResource BorderDarkBrush}"
+                    BorderThickness="0,1,0,0"
+                    Padding="10,8">
+                <Button x:Name="BtnCheckServerStatus"
+                        Style="{StaticResource DefaultButton}"
+                        Height="28"
+                        HorizontalContentAlignment="Center"
+                        Click="BtnCheckServerStatus_Click"
+                        ToolTip="연결되지 않은 호스트의 온라인/오프라인 상태를 Ping 및 포트 점검합니다.">
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <TextBlock x:Name="TxtCheckServerIcon" Text="⚡" FontSize="11" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="TxtCheckServerStatus" Text="서버 상태 체크" FontSize="12" Margin="5,0,0,0" VerticalAlignment="Center" Visibility="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=views:SidebarOverlay}, Converter={StaticResource HideWhenCompact}}"/>
+                    </StackPanel>
+                </Button>
+            </Border>
+
+            <!-- 5. Right-edge resize grip (drag to change sidebar width) -->
+            <Thumb x:Name="ResizeGrip"
+                   Grid.Row="0" Grid.RowSpan="4"
+                   Width="6"
+                   Margin="0,0,-1,0"
+                   HorizontalAlignment="Right"
+                   Cursor="SizeWE"
+                   Panel.ZIndex="100"
+                   ToolTip="드래그하여 목록 너비 조절"
+                   DragDelta="ResizeGrip_DragDelta"
+                   DragCompleted="ResizeGrip_DragCompleted">
+                <Thumb.Template>
+                    <ControlTemplate TargetType="Thumb">
+                        <Border x:Name="Bd" Background="Transparent"/>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsDragging" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Thumb.Template>
+            </Thumb>
+        </Grid>
+    </Border>
+</UserControl>

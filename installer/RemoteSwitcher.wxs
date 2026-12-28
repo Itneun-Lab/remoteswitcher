@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Per-user MSI of the app. Build it with installer/build-msi.ps1, which also writes the AppFiles fragment
+     (harvest.ps1). Relative paths are resolved from the repository root. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <!-- UpgradeCode identifies the product across versions: never change it. -->
+  <Package Name="RemoteSwitcher" Manufacturer="Itneun Lab" Version="$(var.Version)"
+           UpgradeCode="84BACAC8-3EC3-4055-8AC8-ADF6DB1B20CB" Scope="perUser">
+    <!-- afterInstallInitialize keeps the removal of the old version inside the transaction, so a failed or
+         interrupted update rolls back to it. The default schedule would leave no version installed. -->
+    <MajorUpgrade AllowSameVersionUpgrades="yes" Schedule="afterInstallInitialize"
+                  DowngradeErrorMessage="더 새로운 버전의 RemoteSwitcher가 이미 설치되어 있습니다." />
+    <MediaTemplate EmbedCab="yes" />
+    <Icon Id="AppIcon" SourceFile="src\RemoteSwitcher.App\Resources\app.ico" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon" />
+    <!-- Double-clicking the MSI shows the license and asks before installing. Updates run msiexec /qn and skip these pages. -->
+    <ui:WixUI Id="WixUI_Minimal" />
+    <WixVariable Id="WixUILicenseRtf" Value="installer\License.rtf" />
+
+    <!-- The old NSIS installer (admin, Program Files) must be removed first: its uninstaller ends every
+         RemoteSwitcher.App.exe and deletes the desktop shortcut of the same name. It is a 32-bit installer,
+         so its key is in the 32-bit registry view. -->
+    <Property Id="OLDNSISINSTALL">
+      <RegistrySearch Root="HKLM" Key="SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\RemoteSwitcher"
+                      Name="UninstallString" Type="raw" Bitness="always32" />
+    </Property>
+    <Launch Condition="Installed OR NOT OLDNSISINSTALL"
+            Message="이전 버전(관리자 설치)의 RemoteSwitcher를 먼저 제거해 주세요. 설정 &gt; 앱 &gt; 설치된 앱에서 RemoteSwitcher를 제거한 뒤 다시 설치하면 됩니다. 호스트 목록과 설정은 그대로 남습니다." />
+
+    <!-- An update removes the old version, its shortcuts included, before it installs the new one. Looked up before
+         that, so that a desktop shortcut the user has deleted does not come back with every update. -->
+    <Property Id="DESKTOPSHORTCUTEXISTS" Secure="yes">
+      <DirectorySearch Id="DesktopFolderSearch" Path="[DesktopFolder]">
+        <FileSearch Id="DesktopShortcutSearch" Name="RemoteSwitcher.lnk" />
+      </DirectorySearch>
+    </Property>
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsFolder" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="RemoteSwitcher">
+          <Component Id="Main" Guid="86DFEC85-CE9F-463E-8A6A-C2B1778FC35A">
+            <File Id="LicenseFile" Source="LICENSE" Name="LICENSE.txt" />
+            <File Id="NoticeFile" Source="NOTICE" Name="NOTICE.txt" />
+            <RegistryValue Root="HKCU" Key="Software\Itneun Lab\RemoteSwitcher" Name="InstalledVersion" Type="string" Value="[ProductVersion]" KeyPath="yes" />
+            <Shortcut Id="StartShortcut" Directory="ProgramMenuFolder" Name="RemoteSwitcher" Target="[#AppExe]" WorkingDirectory="INSTALLFOLDER" />
+            <RemoveFolder Id="RemoveApp" On="uninstall" />
+            <RemoveFolder Id="RemovePrograms" Directory="ProgramsFolder" On="uninstall" />
+          </Component>
+          <!-- A component of its own, so that an update can leave it out. A first installation always has it. -->
+          <Component Id="Desktop" Guid="6E7D5A96-3803-4121-86E9-CBE91E9C1B23" Condition="NOT WIX_UPGRADE_DETECTED OR DESKTOPSHORTCUTEXISTS">
+            <RegistryValue Root="HKCU" Key="Software\Itneun Lab\RemoteSwitcher" Name="DesktopShortcut" Type="integer" Value="1" KeyPath="yes" />
+            <Shortcut Id="DesktopShortcut" Directory="DesktopFolder" Name="RemoteSwitcher" Target="[#AppExe]" WorkingDirectory="INSTALLFOLDER" />
+          </Component>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+    <StandardDirectory Id="DesktopFolder" />
+    <Feature Id="Main">
+      <ComponentRef Id="Main" />
+      <ComponentRef Id="Desktop" />
+      <ComponentGroupRef Id="AppFiles" />
+    </Feature>
+  </Package>
+</Wix>
